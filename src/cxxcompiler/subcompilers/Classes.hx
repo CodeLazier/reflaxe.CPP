@@ -1123,6 +1123,12 @@ class Classes extends SubCompiler {
 		}
 	}
 
+	function isArgUnused(a: ClassFuncArg, usedIds: Map<Int, Bool>): Bool {
+		if(a.tvar == null) return false;
+		if(a.expr != null && a.isFrontOptional() && a.hasConflictingDefaultValue()) return false;
+		return !usedIds.exists(a.tvar.id);
+	}
+
 	/**
 		Generate a function in C++ for a source file.
 	**/
@@ -1142,18 +1148,25 @@ class Classes extends SubCompiler {
 			}
 		}
 
+		final usedIds = ctx.f.expr != null ? Main.collectUsedLocalIds(ctx.f.expr) : null;
 		final argCpp = getArguments(ctx).map(a -> {
 			// If the type was changed (ex: made to Null<T> if front optional),
 			// we need to get the modified version from tvar if possible.
 			final type = a.tvar != null ? Main.getTVarType(a.tvar) : a.type;
-			return Main.compileFunctionArgumentData(type, a.getName(), a.expr, ctx.field.pos, true);
+			final unused = usedIds != null && isArgUnused(a, usedIds);
+			return Main.compileFunctionArgumentData(type, a.getName(), a.expr, ctx.field.pos, true, false, false, unused);
 		});
 
 		final cppArgDecl = "(" + argCpp.join(", ") + ")";
 		cppFunctions.push((ctx.useReturnType ? (ctx.ret + " ") : "") + (topLevel ? "" : classNameNS) + ctx.name + cppArgDecl + content);
 
 		if(ctx.covariance.isCovariant) {
-			cppFunctions.push(ctx.covariance.ret + (topLevel ? "" : classNameNS) + ctx.covariance.name + cppArgDecl + covariantContent(ctx));
+			final covarArgCpp = getArguments(ctx).map(a -> {
+				final type = a.tvar != null ? Main.getTVarType(a.tvar) : a.type;
+				return Main.compileFunctionArgumentData(type, a.getName(), a.expr, ctx.field.pos, true);
+			});
+			final covarArgDecl = "(" + covarArgCpp.join(", ") + ")";
+			cppFunctions.push(ctx.covariance.ret + (topLevel ? "" : classNameNS) + ctx.covariance.name + covarArgDecl + covariantContent(ctx));
 		}
 	}
 
@@ -1161,10 +1174,23 @@ class Classes extends SubCompiler {
 		Generate a function in C++ for a header file.
 	**/
 	function generateFunctionOutputForHeader(ctx: FunctionCompileContext, funcDeclaration: String, content: String, templateDecl: String, argDecl: String, topLevel: Bool) {
+		var headerFuncDecl = funcDeclaration;
+		if(!ctx.isAbstract && ctx.f.expr != null) {
+			final usedIds = Main.collectUsedLocalIds(ctx.f.expr);
+			final hasUnused = getArguments(ctx).filter(a -> isArgUnused(a, usedIds)).length > 0;
+			if(hasUnused) {
+				final defArgs = getArguments(ctx).map(a -> {
+					final type = a.tvar != null ? Main.getTVarType(a.tvar) : a.type;
+					final unused = isArgUnused(a, usedIds);
+					return Main.compileFunctionArgumentData(type, a.getName(), a.expr, ctx.field.pos, a.isFrontOptional(), false, true, unused);
+				});
+				headerFuncDecl = generateHeaderDecl(ctx, ctx.name, ctx.ret, "(" + defArgs.join(", ") + ")", topLevel);
+			}
+		}
 		final content = (
 			ctx.prependFieldContent +
 			templateDecl +
-			funcDeclaration +
+			headerFuncDecl +
 			getHeaderSuffixSpecifiers(ctx) +
 			(ctx.isAbstract ? " = 0;" : content) +
 			ctx.appendFieldContent

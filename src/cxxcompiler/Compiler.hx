@@ -998,15 +998,33 @@ class Compiler extends reflaxe.DirectToStringCompiler {
 	}
 
 	// ----------------------------
-	// Compile standard function-argument syntax
-	// for C++ from a TVar and TypedExpr.
-	function compileFunctionArgument(arg: { v: TVar, value: Null<TypedExpr> }, pos: Position, noDefaultValue: Bool = false, compilingInCpp: Bool = false, dependent: Bool = false) {
-		return compileFunctionArgumentData(arg.v.t, arg.v.name, arg.value, pos, noDefaultValue, compilingInCpp, dependent);
+	// Collects TVar IDs referenced by `TLocal` nodes inside a function body.
+	public function collectUsedLocalIds(expr: Null<TypedExpr>): Map<Int, Bool> {
+		final used: Map<Int, Bool> = [];
+		if(expr == null) return used;
+		function visit(e: TypedExpr): Void {
+			switch(e.expr) {
+				case TLocal(v):
+					used.set(v.id, true);
+				case _:
+			}
+			haxe.macro.TypedExprTools.iter(e, visit);
+		}
+		visit(expr);
+		return used;
 	}
 
-	function compileFunctionArgumentData(t: Type, name: String, expr: Null<TypedExpr>, pos: Position, noDefaultValue: Bool = false, compilingInCpp: Bool = false, dependent: Bool = false) {
+	// ----------------------------
+	// Compile standard function-argument syntax
+	// for C++ from a TVar and TypedExpr.
+	function compileFunctionArgument(arg: { v: TVar, value: Null<TypedExpr> }, pos: Position, noDefaultValue: Bool = false, compilingInCpp: Bool = false, dependent: Bool = false, maybeUnused: Bool = false) {
+		return compileFunctionArgumentData(arg.v.t, arg.v.name, arg.value, pos, noDefaultValue, compilingInCpp, dependent, maybeUnused);
+	}
+
+	function compileFunctionArgumentData(t: Type, name: String, expr: Null<TypedExpr>, pos: Position, noDefaultValue: Bool = false, compilingInCpp: Bool = false, dependent: Bool = false, maybeUnused: Bool = false) {
 		final noName = name == "_";
-		var result = TComp.compileType(t, pos, false, dependent) + (noName ? "" : (" " + compileVarName(name)));
+		final prefix = (!noName && maybeUnused) ? "[[maybe_unused]] " : "";
+		var result = prefix + TComp.compileType(t, pos, false, dependent) + (noName ? "" : (" " + compileVarName(name)));
 		if(!noName && !noDefaultValue && expr != null) {
 			XComp.compilingInHeader = !compilingInCpp;
 			result += " = " + compileExpressionOrError(expr);

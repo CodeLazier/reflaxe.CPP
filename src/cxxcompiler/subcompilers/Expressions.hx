@@ -1121,7 +1121,8 @@ class Expressions extends SubCompiler {
 	function compileLocalFunction(name: Null<String>, expr: TypedExpr, tfunc: TFunc): String {
 		IComp.addInclude("functional", compilingInHeader, true);
 		final captureType = compilingForTopLevel ? "" : "&";
-		var result = "[" + captureType + "](" + tfunc.args.map(a -> Main.compileFunctionArgument(a, expr.pos, false, true)).join(", ") + ") mutable {\n";
+		final usedIds = Main.collectUsedLocalIds(tfunc.expr);
+		var result = "[" + captureType + "](" + tfunc.args.map(a -> Main.compileFunctionArgument(a, expr.pos, false, true, false, !usedIds.exists(a.v.id))).join(", ") + ") mutable {\n";
 		
 		// Setup call stack tracking for local function
 		final localFuncName = name ?? "<unnamed>";
