@@ -434,7 +434,7 @@ class CppTypeHelper {
 
 		return switch(t) {
 			case TAbstract(abRef, _): {
-				final ab = abRef.get();
+				final ab = getAbstractType(abRef);
 				if(ab.hasMeta(":coreType") || ab.name == "Null" || ab.metaIsOverrideMemoryManagement()) {
 					false;
 				} else {
