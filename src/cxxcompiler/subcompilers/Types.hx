@@ -251,7 +251,7 @@ class Types extends SubCompiler {
 				compileType(f(), pos, asValue);
 			}
 			case TAbstract(absRef, params): {
-				final abs = absRef.get();
+				final abs = absRef.getAbstractType();
 				final prim = if(params.length == 0) {
 					switch(abs.name) {
 						case "Void": "void";
@@ -517,7 +517,7 @@ class Types extends SubCompiler {
 		}
 
 		final mmt = switch(t) {
-			case TType(_.get() => baseType, _) | TAbstract(_.get() => baseType, _) if(baseType.hasMeta(Meta.ForwardMemoryManagement)): {
+			case TType(_.get() => baseType, _) if(baseType.hasMeta(Meta.ForwardMemoryManagement)): {
 				getMemoryManagementTypeFromType(t.getUnderlyingType().trustMe(/* Cannot be `null` since guaranteed to be `TType` or `TAbstract` */));
 			}
 			case TEnum(_.get() => enumType, _) if(enumType.hasMeta(Meta.CppEnum)): {
@@ -526,34 +526,39 @@ class Types extends SubCompiler {
 			case TType(_, [inner]) if(t.isConst()): {
 				getMemoryManagementTypeFromType(inner);
 			}
-			case TAbstract(absRef, [inner]) if(absRef.get().name == "Null"): {
-				getMemoryManagementTypeFromType(inner);
-			}
-			case TAbstract(absRef, params) if(!absRef.get().metaIsOverrideMemoryManagement()): {
-				final abs = absRef.get();
-				final result = if(params.length == 0) {
-					switch(abs.name) {
-						case "Void": Value;
-						case "Int": Value;
-						case "Float": Value;
-						case "Single": Value;
-						case "Bool": Value;
-						case "Any": Value;
-						case _: null;
+			case TAbstract(absRef, params): {
+				final abs = absRef.getAbstractType();
+				if(abs.hasMeta(Meta.ForwardMemoryManagement)) {
+					getMemoryManagementTypeFromType(t.getUnderlyingType().trustMe(/* Cannot be `null` since guaranteed to be `TType` or `TAbstract` */));
+				} else if(params.length == 1 && abs.name == "Null") {
+					getMemoryManagementTypeFromType(params[0]);
+				} else if(!abs.metaIsOverrideMemoryManagement()) {
+					final result = if(params.length == 0) {
+						switch(abs.name) {
+							case "Void": Value;
+							case "Int": Value;
+							case "Float": Value;
+							case "Single": Value;
+							case "Bool": Value;
+							case "Any": Value;
+							case _: null;
+						}
+					} else {
+						null;
+					}
+
+					if(result != null) {
+						result;
+					} else {
+						final inner = Compiler.getAbstractInner(t);
+						if(t.equals(inner)) {
+							Value;
+						} else {
+							getMemoryManagementTypeFromType(inner);
+						}
 					}
 				} else {
 					null;
-				}
-
-				if(result != null) {
-					result;
-				} else {
-					final inner = Compiler.getAbstractInner(t);
-					if(t.equals(inner)) {
-						Value;
-					} else {
-						getMemoryManagementTypeFromType(inner);
-					}
 				}
 			}
 			case TType(_, params) if(t.isRefOrConstRef()): {

@@ -32,6 +32,7 @@ using reflaxe.helpers.NullableMetaAccessHelper;
 using reflaxe.helpers.NullHelper;
 using reflaxe.helpers.TypeHelper;
 
+using cxxcompiler.helpers.CppTypeHelper;
 using cxxcompiler.helpers.Error;
 using cxxcompiler.helpers.MetaHelper;
 using cxxcompiler.helpers.Sort;
@@ -294,7 +295,7 @@ class Includes extends SubCompiler {
 
 	function addIncludeFromAbstractTypeParam(t: Type, header: Bool) {
 		switch(t) {
-			case TAbstract(_.get() => absType, _) if(absType.type.isTypeParameter()): {
+			case TAbstract(absRef, _) if(absRef.getAbstractType().type.isTypeParameter()): {
 				final ut = t.getUnderlyingType().trustMe(/* Cannot be `null` since guaranteed to be `TAbstract` */);
 				addIncludeFromType(ut, header);
 			}
@@ -368,7 +369,7 @@ class Includes extends SubCompiler {
 			if(addIncludeFromMetaAccess(cd.meta, header)) {
 				switch(mt) {
 					case TAbstract(absRef) if(!cd.hasMeta(Meta.YesInclude)): {
-						addIncludeFromType(absRef.get().type, header);
+						addIncludeFromType(absRef.getAbstractType().type, header);
 						return;
 					}
 					case _:
