@@ -1090,7 +1090,8 @@ class Expressions extends SubCompiler {
 	}
 
 	inline function compileForEqualityBinop(e: TypedExpr) {
-		return if(Main.getExprType(e).getMeta().maybeHas(Meta.DirectEquality)) {
+		final exprType = Main.getExprType(e);
+		return if(exprType.getMeta().maybeHas(Meta.DirectEquality) || exprType.getInternalType().isTypeParameter()) {
 			Main.compileExpressionOrError(e);
 		} else {
 			compileExpressionAsValue(e);
