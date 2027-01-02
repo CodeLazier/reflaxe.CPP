@@ -26,6 +26,33 @@ using cxxcompiler.helpers.MetaHelper;
 	A collection of `Type`-related static extensions exclusive to Reflaxe/C++.
 **/
 class CppTypeHelper {
+	static var abstractTypeCache: Map<String, AbstractType> = [];
+
+	/**
+		Returns the `AbstractType` for `absRef`, caching the result per compilation
+		to avoid repeatedly marshalling large abstract definitions (such as numeric
+		or math types with many `@:op` / `@:from` / `@:to` entries) across the
+		Haxe macro boundary.
+	**/
+	public static function getAbstractType(absRef: Ref<AbstractType>): AbstractType {
+		final key = absRef.toString();
+		final cached = abstractTypeCache.get(key);
+		if(cached != null) {
+			return cached;
+		}
+		final abs = absRef.get();
+		abstractTypeCache.set(key, abs);
+		return abs;
+	}
+
+	/**
+		Clears the cached `AbstractType` lookups. Called around each compilation
+		so compilation server runs never see stale type data.
+	**/
+	public static function clearAbstractTypeCache(): Void {
+		abstractTypeCache = [];
+	}
+
 	/**
 		Get priority of a type in a class declaration.
 
@@ -101,7 +128,7 @@ class CppTypeHelper {
 		// If converting to an abstract that takes Dynamic, do not convert.
 		switch(innerOther) {
 			case TAbstract(absRef, _): {
-				for(f in absRef.get().from) {
+				for(f in getAbstractType(absRef).from) {
 					if(f.t.isDynamic()) {
 						return false;
 					}
@@ -137,7 +164,7 @@ class CppTypeHelper {
 				getInternalType(inner);
 			}
 			case TAbstract(absRef, params): {
-				final abs = absRef.get();
+				final abs = getAbstractType(absRef);
 				if(abs.name == "Null" && params.length == 1) {
 					return getInternalType(params[0]);
 				}
@@ -164,7 +191,7 @@ class CppTypeHelper {
 				isOverrideMemoryManagement(inner);
 			}
 			case TAbstract(absRef, params): {
-				final abs = absRef.get();
+				final abs = getAbstractType(absRef);
 				if(abs.name == "Null" && params.length == 1) {
 					return TAbstract(absRef, [replaceInternalType(params[0], replacement)]);
 				}
@@ -193,10 +220,20 @@ class CppTypeHelper {
 	// ----------------------------
 	public static function isOverrideMemoryManagement(t: Type): Bool {
 		return switch(t) {
-			case TAbstract(absRef, _) if(absRef.get().metaIsOverrideMemoryManagement()): true;
+			case TAbstract(absRef, _): {
+				final abs = getAbstractType(absRef);
+				if(abs.metaIsOverrideMemoryManagement()) {
+					true;
+				} else if(abs.hasMeta(Meta.ForwardMemoryManagement)) {
+					final ut = t.getUnderlyingType();
+					ut != null ? isOverrideMemoryManagement(ut) : false;
+				} else {
+					false;
+				}
+			}
 			case TType(_, [inner]) if(isConst(t)): isOverrideMemoryManagement(inner);
 			case TType(_.get() => defType, [inner]) if(defType.isReflaxeExtern()): isOverrideMemoryManagement(inner);
-			case TType(_.get() => baseType, _) | TAbstract(_.get() => baseType, _) if(baseType.hasMeta(Meta.ForwardMemoryManagement)): {
+			case TType(_.get() => baseType, _) if(baseType.hasMeta(Meta.ForwardMemoryManagement)): {
 				final ut = t.getUnderlyingType();
 				ut != null ? isOverrideMemoryManagement(ut) : false;
 			}
@@ -229,12 +266,18 @@ class CppTypeHelper {
 	**/
 	public static function isPtr(t: Type): Bool {
 		return switch(unwrapConst(t)) {
-			case TAbstract(_.get() => { name: "Ptr", module: "cxx.Ptr" }, _): true;
-			case TType(_.get() => defType, _) if(defType.isReflaxeExtern()): isPtr(defType.type);
-			case TAbstract(_.get() => abs, _) if(abs.hasMeta(Meta.ForwardMemoryManagement)): {
-				final ut = t.getUnderlyingType();
-				ut != null ? isPtr(ut) : false;
+			case TAbstract(absRef, _): {
+				final abs = getAbstractType(absRef);
+				if(abs.name == "Ptr" && abs.module == "cxx.Ptr") {
+					true;
+				} else if(abs.hasMeta(Meta.ForwardMemoryManagement)) {
+					final ut = t.getUnderlyingType();
+					ut != null ? isPtr(ut) : false;
+				} else {
+					false;
+				}
 			}
+			case TType(_.get() => defType, _) if(defType.isReflaxeExtern()): isPtr(defType.type);
 			case _: false;
 		}
 	}
@@ -363,7 +406,7 @@ class CppTypeHelper {
 					case _: false;
 				}
 			}
-			case TAbstract(anonRef, _) if(anonRef.get().module == "Any"): true;
+			case TAbstract(anonRef, _) if(getAbstractType(anonRef).module == "Any"): true;
 			case TDynamic(_): true;
 			case _: false;
 		}
@@ -495,7 +538,7 @@ class CppTypeHelper {
 		else {
 			final result = switch(t) {
 				case TAbstract(abRef, []): {
-					final a = abRef.get();
+					final a = getAbstractType(abRef);
 					switch(a.name) {
 						case "Single": a.module == "StdTypes" || a.module == "Single";
 						case "Float": a.module == "StdTypes";
@@ -531,7 +574,7 @@ class CppTypeHelper {
 		else {
 			final result = switch(t) {
 				case TAbstract(abRef, []): {
-					final a = abRef.get();
+					final a = getAbstractType(abRef);
 					switch(a.name) {
 						case "UInt8" | "UInt16" | "UInt32" | "UInt64" | "SizeT": isCxxNum(a);
 						case "UInt": a.module == "UInt";
@@ -570,7 +613,7 @@ class CppTypeHelper {
 	**/
 	public static function getNumberTypeSize(t: Type): Int {
 		final baseType = switch(t) {
-			case TAbstract(abRef, []): abRef.get();
+			case TAbstract(abRef, []): getAbstractType(abRef);
 			case TType(defRef, []): defRef.get();
 			case _: return -1;
 		}

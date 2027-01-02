@@ -227,6 +227,8 @@ class Compiler extends reflaxe.DirectToStringCompiler {
 	// ----------------------------
 	// Called before anything is compiled.
 	public override function onCompileStart() {
+		CppTypeHelper.clearAbstractTypeCache();
+
 		// Compile the -main expression if available
 		// to load some types to be compiled with
 		// Reflaxe's dynamic dce.
@@ -250,6 +252,7 @@ class Compiler extends reflaxe.DirectToStringCompiler {
 		generateDynamic();
 		copyAdditionalFiles();
 		generateCMake();
+		CppTypeHelper.clearAbstractTypeCache();
 	}
 
 	// ----------------------------
@@ -921,7 +924,7 @@ class Compiler extends reflaxe.DirectToStringCompiler {
 		// If Null<T>, unwrap and check "T"
 		switch(t) {
 			case TAbstract(absRef, params): {
-				switch(absRef.get().name) {
+				switch(absRef.getAbstractType().name) {
 					case "Null" if(params.length == 1): {
 						return isSameAsCurrentModule(params[0]);
 					}
@@ -1274,7 +1277,7 @@ class Compiler extends reflaxe.DirectToStringCompiler {
 	public static function getAbstractInner(t: Type): Type {
 		return switch(t) {
 			case TAbstract(absRef, params): {
-				final abs = absRef.get();
+				final abs = absRef.getAbstractType();
 				if(abs.hasMeta(":multiType")) {
 					Context.followWithAbstracts(t, true);
 				} else {

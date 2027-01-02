@@ -2423,7 +2423,7 @@ class Expressions extends SubCompiler {
 			var isAnyCast = false;
 			if(maybeModuleType != null) {
 				switch(Main.getExprType(castedExpr)) {
-					case TAbstract(aRef, []) if(aRef.get().name == "Any" && aRef.get().module == "Any"):
+					case TAbstract(aRef, []) if(aRef.getAbstractType().name == "Any" && aRef.getAbstractType().module == "Any"):
 						isAnyCast = true;
 					case _:
 				}
